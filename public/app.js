@@ -37,7 +37,7 @@ function init() {
     if (v) show(v);
   });
   api('GET', 'models/jaka/index.json').then((m) => { S.models = m; }).catch(() => {});
-  Promise.all([loadCell(), loadRecipes()]).then(() => {
+  Promise.all([loadCell(), loadRecipes()]).then(() => apply3dSetting()).then(() => {
     show('production');
     pollStatus();
     setInterval(pollStatus, 1000);
@@ -282,7 +282,34 @@ function make3d() {
   return S.v3d;
 }
 
+/** vista 3D accesa? (Cella > Robot e rete). Spenta: niente librerie 3D caricate, niente pagina Robot 3D */
+function is3d() { return !!(S.cell && S.cell.hmi && S.cell.hmi.view3d); }
+
+let scripts3d = null;
+function load3dScripts() {
+  if (scripts3d) return scripts3d;
+  const files = ['vendor/three.min.js', 'vendor/OrbitControls.js', 'kinematics.js', 'scene3d.js'];
+  scripts3d = files.reduce((p, src) => p.then(() => new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = resolve; el.onerror = () => reject(new Error('Non caricato: ' + src));
+    document.body.appendChild(el);
+  })), Promise.resolve());
+  return scripts3d;
+}
+
+function apply3dSetting() {
+  const btn = document.querySelector('#nav button[data-view=robot3d]');
+  if (btn) btn.style.display = is3d() ? '' : 'none';
+  if (!is3d()) {
+    if (S.v3d && !S.v3d.broken) S.v3d.view.detach();
+    if (S.view === 'robot3d') show('production');
+    return Promise.resolve();
+  }
+  return load3dScripts().catch(fail);
+}
+
 function attach3d(parent, big) {
+  if (!is3d()) return;
   const v = make3d();
   if (!v) return;
   parent.appendChild(v.box);
@@ -293,6 +320,7 @@ function attach3d(parent, big) {
 
 /** aggiorna la vista 3D con cella, ricette, stato produzione e giunti */
 function update3d() {
+  if (!is3d()) return;
   const v = S.v3d;
   if (!v || v.broken || !v.view.visible || !S.cell) return;
   const c = S.cell, st = S.status;
@@ -810,7 +838,7 @@ function renderCell() {
   ({ lines: cellLines, stations: cellStations, tool: cellTool, net: cellNet })[S.cellTab](body, c);
 }
 
-function saveCell() { return api('PUT', '/api/cell', S.cell).then((c) => { S.cell = c; }); }
+function saveCell() { return api('PUT', '/api/cell', S.cell).then((c) => { S.cell = c; return apply3dSetting(); }); }
 
 /** Salva la cella, esegue l'insegnamento, ricarica */
 function teach(url, body, msg) {
@@ -907,6 +935,7 @@ function cellNet(root, c) {
         UI.num(c, 'robot.baseHeight', 'Altezza base robot da terra mm', { step: 1 }),
         UI.num(c, 'robot.simSpeed', 'Velocità simulazione (1 = reale)', { step: 0.5 }),
         UI.sel(c, 'robot.station', 'Struttura in 3D', [['exon-cobot', 'Pallettizzatore collaborativo EXON'], ['none', 'Nessuna']])),
+      h('div', { class: 'row' }, UI.chk(c, 'hmi.view3d', 'Vista 3D in tempo reale (prova: la postazione 3D vera è ancora da generare)')),
       modelCheckBox(c),
       h('p', { class: 'hint', text: 'Porte standard JAKA: 10001 comandi, 10000 stato. Sulla porta 10001 è ammesso un solo client. Dopo la modifica: salva e premi "Connetti" in Produzione.' })),
     h('div', { class: 'card' }, h('h3', { text: 'Layout standard EXON' }),

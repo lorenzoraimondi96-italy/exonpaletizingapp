@@ -104,6 +104,9 @@ function defaultCell() {
       sheetVacuumOkDi: io(1, 1, false),
     },
     home: { enabled: false, joints: [0, 90, 0, 90, -90, 0] },
+    // Interfaccia: vista 3D in tempo reale spenta finché non c'è il modello 3D vero della postazione
+    // (da generare dallo STEP); per ora le posizioni si controllano con la vista 3D della JAKA App.
+    hmi: { view3d: false },
     lines: [defaultLine(1), defaultLine(2)],
     stations: [defaultStation(1), defaultStation(2)],
   };

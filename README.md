@@ -17,6 +17,11 @@ e aggiunge le funzioni che mancano:
 
 ## Vista 3D del robot in tempo reale
 
+> **Per ora è spenta.** Il modello 3D vero della postazione EXON è **ancora da generare** dallo
+> STEP (vedi *Da fare*). Nel frattempo le posizioni si controllano con la vista 3D della JAKA App
+> sul teach pendant. Si accende da *Cella → Robot e rete → Vista 3D in tempo reale*; quando è spenta
+> l'HMI non carica né three.js né i modelli.
+
 Nelle pagine **Produzione** e **Robot 3D** si vede la cella in 3D: il robot JAKA (modello ufficiale)
 si muove con i **giunti letti dal controller** (porta 10000, `joint_actual_position`), con la pinza,
 i due nastri con la scatola in attesa, i pallet che si riempiono strato per strato, la pila delle
@@ -217,6 +222,15 @@ sulla macchina virtuale JAKASim:
   che la WebGL della JAKA App sia attiva sul pendant in uso;
 - [ ] simulatore: la cinematica viene dal modello URDF ufficiale; la posa TCP calcolata va
   confrontata con quella del pendant (utensile = flangia + `tcpOffsetZ` lungo Z).
+
+## Da fare
+
+- [ ] **Modello 3D della postazione dallo STEP** del pallettizzatore EXON: sostituire la postazione
+  disegnata a blocchi (`exonStation` in `public/scene3d.js`) con il modello vero alleggerito, e
+  prendere dallo STEP le posizioni standard (base robot, rulliera, pallet) per `src/core/layout.js`.
+  Poi riaccendere la vista 3D di default.
+- [ ] Posizioni standard definitive della postazione (le darà EXON): oggi in `src/core/layout.js`
+  ci sono valori nominali presi dalla simulazione del sito.
 
 ## Fonti consultate
 
