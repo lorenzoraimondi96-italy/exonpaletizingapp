@@ -1,0 +1,17 @@
+{
+  "name": "exon-palletizing-app",
+  "version": "0.1.0",
+  "description": "Applicazione di pallettizzazione EXON per cobot JAKA (Node.js, zero dipendenze)",
+  "main": "src/index.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=16"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "sim": "node src/sim/runSimulation.js",
+    "test": "node --test test/*.test.js",
+    "build:addon": "node src/addon/buildAddon.js"
+  }
+}

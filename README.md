@@ -1,0 +1,163 @@
+# EXON Palletizer per cobot JAKA
+
+Applicazione di pallettizzazione EXON per robot collaborativi **JAKA**, scritta in **Node.js**
+senza dipendenze esterne. Comprende un server con HMI web, un programma robot JKS generato
+in automatico e un pacchetto AddOn per aprire l'HMI dalla JAKA App.
+
+Riprende il funzionamento del pacchetto pallettizzazione ufficiale JAKA (UCS pallet, strati
+modificabili, punto di ingresso, offset di avvicinamento, interfalde, segnali, payload automatico)
+e aggiunge le funzioni che mancano:
+
+| Funzione | App JAKA standard | EXON Palletizer |
+|---|---|---|
+| Punto di prelievo | TCP a contatto col nastro (ventose sul nastro) | TCP **sopra la scatola**: si insegna su una scatola di altezza nota. L'app ricava la quota del nastro e ricalcola la presa a ogni cambio formato |
+| Punti di prelievo | 1 | **2 linee indipendenti** (1 linea → 2 pallet, 2 linee → 2 pallet, 2 linee → 1 pallet) |
+| Interfalda | una sola posizione di prelievo e di deposito | **interfalda per ricetta**: ogni ricetta pallet ha prelievo, formato, pila e deposito propri |
+
+## Come funziona
+
+```
+ ┌─────────────── PC / IPC EXON (Node.js) ────────────────┐
+ │  HMI web (porta 8080)  ◄── browser / tablet / JAKA App  │
+ │  Motore pallettizzazione: ricette, strati, contatori    │
+ │  Server programma robot (porta 10090)  ◄────────────┐   │
+ │  Client JAKA TCP 10001 (comandi) / 10000 (stato) ──┐ │   │
+ └────────────────────────────────────────────────────┼─┼───┘
+                                                      ▼ │
+ ┌──────────────── Controller JAKA ──────────────────────┼──┐
+ │  Programma EXON_PALLET (JKS) ── socket_open ──────────┘  │
+ │    ciclo: NEXT → riceve le pose → movl → DONE            │
+ └──────────────────────────────────────────────────────────┘
+```
+
+* I movimenti li esegue **il controller JAKA**, con il programma JKS `EXON_PALLET`. Così restano
+  attivi la sicurezza, la gestione delle collisioni e i comandi pausa/stop della JAKA App.
+* A ogni ciclo il programma chiede al server la prossima scatola (`NEXT`) e riceve un vettore con
+  tutte le pose: pre-presa, presa, post-presa, ingresso, pre-deposito, deposito e uscita. Riceve
+  anche velocità, ritardi e payload.
+* Il contatore avanza **solo** quando il robot conferma il deposito (`DONE`). Se il programma si
+  ferma a metà ciclo, nessuna scatola viene saltata.
+* Il programma JKS è **unico per la cella**. Cambiare ricetta, formato scatola o schema non
+  richiede di modificarlo.
+
+## Avvio rapido
+
+Requisiti: Node.js 16 o successivo (nessun `npm install` necessario).
+
+```bash
+npm start                      # HMI su http://localhost:8080
+```
+
+```bash
+node src/index.js --simulate   # senza robot: controller JAKA e robot virtuali
+```
+
+```bash
+npm test                       # test automatici
+```
+
+In simulazione: **Produzione → Accendi → Abilita → Avvia**. Un robot virtuale esegue lo stesso
+ciclo del programma JKS e i pallet si riempiono sull'HMI. Gli ingressi "scatola pronta" e
+"pallet presente" si possono attivare e disattivare dalla pagina Produzione.
+
+Opzioni: `--port 8080`, `--data ./data` (cartella dei dati), `--debug-link` (registra i messaggi
+scambiati col robot). Variabili equivalenti: `EXON_HTTP_PORT`, `EXON_DATA_DIR`, `EXON_SIMULATE=1`.
+
+I dati restano in `data/`: `cell.json` (cella), `recipes.json` (ricette), `state.json` (contatori).
+
+## Messa in servizio
+
+1. **Rete** (*Cella → Robot e rete*): IP del robot, togli "simulazione", IP di questo PC visto dal
+   robot. Salva e premi **Connetti** in Produzione.
+2. **Utensile** (*Cella → Utensile e IO*): ID utensile JAKA, massa e baricentro della pinza,
+   distanza flangia-TCP e uscite delle ventose. Tutti i punti vanno acquisiti con **questo
+   utensile attivo e sistema utente base (0)**. L'HMI avvisa se il robot ne usa altri.
+3. **Linee di prelievo** (*Cella → Linee*), per ogni linea:
+   * porta il TCP **sopra** una scatola appoggiata sul nastro, con l'asse X del TCP lungo la
+     lunghezza della scatola;
+   * inserisci l'altezza di quella scatola, poi premi *Leggi posizione robot* e *Salva prelievo*;
+   * l'app calcola la quota del nastro. Per ogni formato la presa sarà *nastro + altezza scatola*.
+4. **Pallet** (*Cella → Pallet*), per ogni stazione:
+   * UCS a 3 punti sulla superficie del pallet: origine (angolo), un punto lungo X, un punto
+     verso Y;
+   * punto di ingresso pallet;
+   * linee da cui prelevare e segnali (pallet presente, pallet completo).
+5. **Ricette** (*Ricette*):
+   * scatola e pallet;
+   * strati (generati in automatico a colonna o misti, poi modificabili trascinando le scatole;
+     doppio click per ruotare);
+   * sequenza strati e interfalde;
+   * offset, velocità;
+   * **interfalda della ricetta**, con il suo punto di prelievo insegnato sopra la pila piena.
+6. **Programma robot** (*Programma robot*): scarica `EXON_PALLET.jks`, oppure copia il testo in
+   un sottoprogramma script della JAKA App, e salvalo con il nome impostato in cella.
+7. **AddOn** (facoltativo): *Programma robot → Scarica AddOn*, poi nella JAKA App
+   *Impostazioni → Sistema → AddOn → +*. L'HMI EXON si apre dal tablet del robot.
+8. **Produzione**: assegna la ricetta alla stazione, poi Accendi → Abilita → Carica programma →
+   Avvia.
+
+Cambio pallet: con il segnale "pallet presente" attivo, il conteggio riparte da solo quando si
+toglie il pallet completo e ne arriva uno nuovo. Altrimenti si usa *Azzera pallet*.
+*Riparti da...* serve a riprendere da un punto preciso, per esempio dopo aver tolto delle scatole.
+
+## Protocollo programma robot ↔ server
+
+Il robot invia comandi testuali con `socket_send` e legge la risposta con
+`socket_read_real(sock, 64, timeout)`. Il controller invia `get#real#64#` e il server risponde
+`{v0,...,v63}`.
+
+| Comando | Significato |
+|---|---|
+| `NEXT r1 r2 p1 p2` | prossimo ciclo; `r` = scatola pronta linea 1/2, `p` = pallet presente stazione 1/2 |
+| `DONE s t` | deposito eseguito, stazione `s`, task `t`: il contatore avanza |
+| `FAIL s t c` | ciclo fallito (es. vuoto non raggiunto): il contatore non avanza |
+| `HELLO` | collegamento iniziale |
+
+Vettore di risposta (indici in `src/core/protocol.js`):
+
+| Indici | Contenuto |
+|---|---|
+| `[0]` | stato: 0 attesa, 1 scatola, 2 interfalda, 3 tutti i pallet completi, 9 conferma, -1 errore |
+| `[1..6]` | stazione, linea, task, strato, scatola nello strato, task totali |
+| `[7..10]` | payload con carico |
+| `[11..52]` | 7 pose da 6 valori |
+| `[53..60]` | velocità, accelerazione, ritardi, massa a vuoto |
+| `[62]` | codice errore |
+
+## Struttura
+
+```
+src/core/      geometria (RPY JAKA, UCS da 3 punti), schemi strato, motore, modello, salvataggio
+src/jaka/      client TCP 10001/10000, server per il programma robot, generatore JKS
+src/server/    HTTP + API REST
+src/sim/       controller JAKA simulato e robot virtuale
+src/addon/     generatore pacchetto AddOn JAKA (.tar.gz)
+public/        HMI (HTML/JS/CSS, compatibile con il Chromium 74 della JAKA App)
+test/          test con node:test
+```
+
+## Da validare sul robot reale o su JAKASim
+
+Il codice segue la documentazione JAKA pubblica (vedi Fonti) ed è provato col simulatore incluso,
+ma **non ancora su un controller reale**. Prima della produzione va verificato, preferibilmente
+sulla macchina virtuale JAKASim:
+
+- [ ] sintassi del programma JKS generato sulla versione di controller del cliente
+  (`socket_read_real`, sottointervalli `res[a:b]`, `elif`, `continue`);
+- [ ] convenzione degli angoli: si usa RPY ad assi fissi `R = Rz·Ry·Rx` in gradi. Verificare
+  confrontando una posa calcolata con il teach pendant;
+- [ ] direzione di avvicinamento e rotazioni scatola con la pinza reale (`yawOffset`,
+  "rotazione minima");
+- [ ] formato di `get_tcp_pos` e di `set_payload` sulla versione firmware in uso;
+- [ ] AddOn: installazione del `.tar.gz` e apertura dell'HMI nella JAKA App.
+
+## Fonti consultate
+
+- [JakaCobot/Palletizers](https://github.com/JakaCobot/Palletizers): pacchetto pallettizzazione
+  JAKA e manuale (riferimento funzionale)
+- [JakaCobot/jaka_addon_kit](https://github.com/JakaCobot/jaka_addon_kit) e
+  [documentazione AddOn 3.0](https://github.com/JakaCobot/JakaCobot.github.io): struttura degli
+  AddOn, API JAKA App
+- Manuale JAKA Script (JKS): `docs/guide/jks.md` nel repository della documentazione JAKA
+- [Robot-Exp-Platform/libjaka-rs](https://github.com/Robot-Exp-Platform/libjaka-rs): nomi e campi
+  dei comandi TCP/IP porta 10001
