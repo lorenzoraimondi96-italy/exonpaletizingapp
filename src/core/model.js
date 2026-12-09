@@ -33,6 +33,9 @@ function defaultLine(id) {
     boxReadyDi: io(0, id - 1, false),
     // Punti di passaggio opzionali tra prelievo e ingresso pallet (pose base)
     viaPoints: [],
+    // Solo per la vista 3D: lunghezza e larghezza della rulliera (mm)
+    conveyorLength: 3000,
+    conveyorWidth: 550,
   };
 }
 
@@ -69,6 +72,8 @@ function defaultCell() {
       // Modello 3D/cinematica (public/models/jaka/<model>.json) e altezza della base dal pavimento (mm), per la vista 3D
       model: 'jaka_zu12',
       baseHeight: 0,
+      // Struttura disegnata in 3D attorno al robot: 'exon-cobot' (pallettizzatore collaborativo EXON) o 'none'
+      station: 'exon-cobot',
       // Velocità del robot virtuale in simulazione (1 = tempo reale)
       simSpeed: 2,
     },
@@ -89,6 +94,8 @@ function defaultCell() {
       yawOffset: 0,
       // Rotazione minima: tratta 180°/270° come 0°/90° (TCP al centro scatola)
       minimizeRotation: true,
+      // Ingombro della piastra a ventose (mm), per la vista 3D
+      gripperSize: [350, 300],
     },
     io: {
       vacuumDo: io(1, 0, true),        // ventose scatola (default: IO utensile DO0)

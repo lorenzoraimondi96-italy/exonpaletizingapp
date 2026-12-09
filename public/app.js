@@ -109,6 +109,7 @@ function renderPills() {
     if (rs.protectiveStop) p.appendChild(pill('Arresto protettivo', false, true));
   }
   p.appendChild(pill(st.link.clients ? 'Programma robot collegato' : 'Programma robot non collegato', st.link.clients > 0));
+  if (r.modelCheck && r.modelCheck.ok === false) p.appendChild(pill('Modello robot diverso' + (r.modelCheck.bestName ? ': ' + r.modelCheck.bestName : ''), false, true));
 }
 
 function getRecipe(id) {
@@ -348,6 +349,11 @@ function update3d() {
   } else v.giunti.style.display = 'none';
   v.avviso.style.display = connected ? 'none' : '';
   v.avviso.textContent = 'Robot non connesso: la posizione mostrata non è quella reale';
+  const mc = st && st.robot && st.robot.modelCheck;
+  if (connected && mc && mc.ok === false) {
+    v.avviso.style.display = '';
+    v.avviso.textContent = 'Attenzione: il robot collegato ' + (mc.bestName ? 'sembra un ' + mc.bestName : 'non è il modello scelto') + ' (in Cella è scelto ' + model + ')';
+  }
   if (v.view.error) { v.avviso.style.display = ''; v.avviso.textContent = v.view.error; }
 }
 
@@ -366,6 +372,19 @@ function isLineReady(l) {
   const rs = (st.robot && st.robot.status) || {};
   const arr = di.type === 1 ? rs.tioDin : rs.din;
   return !!(arr && arr[di.index]);
+}
+
+/** esito del riconoscimento del modello di robot collegato */
+function modelCheckBox(c) {
+  const st = S.status, mc = st && st.robot && st.robot.modelCheck;
+  if (!mc) return h('p', { class: 'hint', text: 'Con il robot collegato l\'app controlla che il modello scelto sia quello vero (confronta giunti e posizione TCP).' });
+  if (mc.ok === null) return h('p', { class: 'hint', text: 'Controllo del modello non possibile: ' + mc.reason + '.' });
+  if (mc.ok) return h('p', { class: 'hint status-ok', text: 'Il modello scelto corrisponde al robot collegato.' });
+  return h('div', { class: 'hint box' },
+    h('b', { class: 'status-bad', text: 'Il robot collegato non è il modello scelto. ' }),
+    mc.best ? h('span', null, 'Sembra un ', h('b', { text: mc.bestName }), '. ',
+      h('button', { class: 'btn small', text: 'Usa ' + mc.bestName, onclick: () => { c.robot.model = mc.best; saveCell().then(() => { toast('Modello robot: ' + mc.bestName); renderCell(); }).catch(fail); } }))
+      : h('span', { text: 'Nessun modello corrisponde: verificare che il sistema utente attivo sia la base (0).' }));
 }
 
 function renderRobot3d() {
@@ -811,7 +830,8 @@ function cellLines(root, c) {
     UI.append(grid, h('div', { class: 'card' },
       h('div', { class: 'row' }, h('h3', { text: l.name, style: { margin: 0 } }), h('span', { class: 'badge ' + (l.taught ? 'ok' : 'bad'), text: l.taught ? 'insegnata' : 'da insegnare' }),
         h('span', { class: 'spacer' }), UI.chk(l, 'enabled', 'Linea attiva')),
-      h('div', { class: 'row' }, UI.text(l, 'name', 'Nome')),
+      h('div', { class: 'row' }, UI.text(l, 'name', 'Nome'),
+        UI.num(l, 'conveyorLength', 'Lunghezza rulliera mm (3D)', { step: 10 }), UI.num(l, 'conveyorWidth', 'Larghezza mm (3D)', { step: 10 })),
       UI.ioField(l, 'boxReadyDi', 'DI scatola pronta'),
       h('h3', { text: 'Punto di prelievo', style: { marginTop: '12px' } }),
       h('div', { class: 'row' }, UI.num(t, 'boxHeight', 'Altezza scatola di riferimento mm')),
@@ -860,7 +880,8 @@ function cellTool(root, c) {
   UI.append(root, [
     h('div', { class: 'card' }, h('h3', { text: 'Utensile (pinza)' }),
       h('div', { class: 'row' }, UI.num(c, 'tool.toolId', 'ID utensile (TCP) JAKA', { step: 1 }), UI.num(c, 'tool.userFrameId', 'ID sistema utente (0 = base)', { step: 1 }),
-        UI.num(c, 'tool.gripperMass', 'Massa pinza kg'), UI.num(c, 'tool.tcpOffsetZ', 'Flangia → TCP Z mm')),
+        UI.num(c, 'tool.gripperMass', 'Massa pinza kg'), UI.num(c, 'tool.tcpOffsetZ', 'Flangia → TCP Z mm'),
+        UI.num(c, 'tool.gripperSize.0', 'Piastra ventose X mm'), UI.num(c, 'tool.gripperSize.1', 'Y mm')),
       h('div', { class: 'row' }, UI.num(c, 'tool.gripperCentroid.0', 'Baricentro pinza X'), UI.num(c, 'tool.gripperCentroid.1', 'Y'), UI.num(c, 'tool.gripperCentroid.2', 'Z'),
         UI.num(c, 'tool.yawOffset', 'Rotazione utensile attorno a Z °'), UI.chk(c, 'tool.minimizeRotation', 'Rotazione minima (180° = 0°)')),
       h('p', { class: 'hint', text: 'Insegnare il prelievo con l\'asse X del TCP lungo la LUNGHEZZA della scatola. Tutti i punti vanno acquisiti con questo utensile attivo e sistema utente base.' })),
@@ -884,8 +905,16 @@ function cellNet(root, c) {
       h('div', { class: 'row' },
         UI.sel(c, 'robot.model', 'Modello robot (vista 3D e simulazione)', (S.models.length ? S.models : [{ id: 'jaka_zu12', name: 'JAKA Zu 12' }]).map((m) => [m.id, m.name])),
         UI.num(c, 'robot.baseHeight', 'Altezza base robot da terra mm', { step: 1 }),
-        UI.num(c, 'robot.simSpeed', 'Velocità simulazione (1 = reale)', { step: 0.5 })),
+        UI.num(c, 'robot.simSpeed', 'Velocità simulazione (1 = reale)', { step: 0.5 }),
+        UI.sel(c, 'robot.station', 'Struttura in 3D', [['exon-cobot', 'Pallettizzatore collaborativo EXON'], ['none', 'Nessuna']])),
+      modelCheckBox(c),
       h('p', { class: 'hint', text: 'Porte standard JAKA: 10001 comandi, 10000 stato. Sulla porta 10001 è ammesso un solo client. Dopo la modifica: salva e premi "Connetti" in Produzione.' })),
+    h('div', { class: 'card' }, h('h3', { text: 'Layout standard EXON' }),
+      h('p', { class: 'hint', text: 'Postazione del pallettizzatore collaborativo del sito EXON: JAKA Zu 20 su colonna (base a 1435 mm da terra), rulliera di presa alta 800 mm dietro la colonna, un pallet EPAL per lato. Riporta robot, rulliere, pallet e punti di ingresso ai valori standard (le ricette non cambiano). Sono valori nominali: vanno verificati e reinsegnati sul robot.' }),
+      h('button', { class: 'btn', text: 'Carica layout standard EXON', onclick: () => UI.confirm('Sostituire linee, pallet e posizione del robot con il layout standard EXON?').then((ok) => {
+        if (!ok) return;
+        api('POST', '/api/cell/standard-layout').then((cc) => { S.cell = cc; toast('Layout standard caricato'); renderCell(); update3d(); }).catch(fail);
+      }) })),
     h('div', { class: 'card' }, h('h3', { text: 'Collegamento programma robot → server EXON' }),
       h('div', { class: 'row' }, UI.text(c, 'link.hostIp', 'IP di questo PC visto dal robot'), UI.num(c, 'link.port', 'Porta', { step: 1 })),
       h('p', { class: 'hint', text: 'Il programma JKS apre un socket verso questo indirizzo. La modifica della porta richiede il riavvio del server e la rigenerazione del programma.' })),

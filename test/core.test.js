@@ -132,6 +132,7 @@ function tmpStore() {
   cell.stations[0].entryTaught = true;
   cell.stations[0].entryPose = [600, 0, 900, 180, 0, 0];
   cell.stations[0].lines = [1, 2];
+  cell.stations[1].enabled = false; // il layout standard di prima installazione le attiva entrambe
   return { store, dir };
 }
 
@@ -206,4 +207,19 @@ test('formato vettore per socket_read_real', () => {
   const s = P.formatVector([1, 2.5, -3]);
   assert.ok(s.startsWith('{1,2.5,-3,0'));
   assert.strictEqual(s.split(',').length, P.VECTOR_LEN);
+});
+
+test('prima installazione: layout standard EXON e ricetta d\'esempio', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exon-'));
+  const store = new Store(dir);
+  const c = store.getCell();
+  assert.strictEqual(c.robot.model, 'jaka_zu20');
+  assert.strictEqual(c.robot.baseHeight, 1435);
+  assert.strictEqual(c.lines[0].conveyorPose[2], 800 - 1435);
+  assert.deepStrictEqual(c.stations[0].frame, [-590, 720, -1291, 0, 0, 0]);
+  assert.strictEqual(c.stations[0].recipeId, 'esempio_390');
+  assert.strictEqual(store.getRecipe('esempio_390').layers[0].boxes.length, 6);
+  // il motore accetta il layout così com'è
+  const pz = new PZ.Palletizer(store);
+  assert.deepStrictEqual(pz.checkStation(c.stations[0]), []);
 });

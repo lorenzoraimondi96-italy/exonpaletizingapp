@@ -71,6 +71,15 @@ function buildApi(app) {
 
   /* ------------------------- cella ------------------------- */
   r.get('/api/cell', () => store.getCell());
+  // riporta la cella al layout standard EXON (postazione del pallettizzatore collaborativo del sito)
+  r.post('/api/cell/standard-layout', () => {
+    const { standardLayout } = require('../core/layout');
+    const cell = standardLayout(store.getCell());
+    store.saveCell(cell);
+    pz.invalidate && pz.invalidate();
+    app.log('info', 'Cella riportata al layout standard EXON');
+    return cell;
+  });
   r.put('/api/cell', ({ body }) => {
     const cur = store.getCell();
     if (!body || !Array.isArray(body.lines) || !Array.isArray(body.stations)) throw new HttpError(400, 'Configurazione non valida');

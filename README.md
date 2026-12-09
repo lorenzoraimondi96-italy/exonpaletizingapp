@@ -34,6 +34,30 @@ interfalde e la scatola (o l'interfalda) in presa quando le ventose sono accese.
   non si possono mettere in una pagina web del teach pendant; per la vista in tempo reale si usano
   quindi i modelli ufficiali JAKA. RoboDK resta utile in ufficio per studi di cella e tempi ciclo.
 
+### Layout standard EXON
+
+Alla prima installazione la cella parte con la **postazione del pallettizzatore collaborativo del
+sito EXON** (stessa struttura della simulazione del sito, misure dal file STEP):
+
+- JAKA Zu 20 su colonna fissa, base del robot a 1435 mm da terra, quadro e pannello sulla colonna;
+- base mobile 1360 × 1620 mm con tasche per le forche;
+- rulliera di presa alta 800 mm dietro la colonna, con fermo; colli 390 × 390 × 300;
+- un pallet EPAL per lato del robot (Pallet A a sinistra, Pallet B a destra guardando dal pannello),
+  fermi pallet sul retro;
+- pinza a ventose 350 × 300, ricetta d'esempio con 2 strati da 6 colli.
+
+Sistema base robot: X verso la rulliera, Y verso il Pallet A, Z in alto. I valori sono **nominali**
+(da confermare con lo studio 3D) e si possono ricaricare da *Cella → Robot e rete → Carica layout
+standard EXON*. Tutti i 168 punti del ciclo d'esempio sono raggiungibili dal Zu 20 (verificato con
+la cinematica inversa).
+
+### Controllo del modello di robot
+
+Con il robot collegato, l'app confronta i giunti letti con la posizione TCP del controller e
+riconosce il modello vero (serve il sistema utente base 0). Se non è quello scelto in Cella compare
+un avviso ("Modello robot diverso: JAKA Zu 7") con il pulsante per usarlo. I modelli con la stessa
+geometria (es. Zu 7, S 7 e Pro 7) non si distinguono tra loro.
+
 ### Funziona senza internet
 
 Il teach pendant non ha accesso al repository né a internet: **tutto quello che serve è dentro

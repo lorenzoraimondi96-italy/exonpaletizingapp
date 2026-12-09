@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { defaultCell, defaultRecipe, defaultLine, defaultStation, defaultInterlayer } = require('./model');
+const { standardLayout, sampleRecipe } = require('./layout');
 
 function readJson(file, fallback) {
   try {
@@ -51,13 +52,24 @@ class Store {
   }
 
   load() {
-    const cell = deepDefaults(defaultCell(), readJson(this.files.cell, null));
+    const saved = readJson(this.files.cell, null);
+    const cell = deepDefaults(defaultCell(), saved);
     cell.lines = [1, 2].map((id, i) => deepDefaults(defaultLine(id), cell.lines[i]));
     cell.stations = [1, 2].map((id, i) => deepDefaults(defaultStation(id), cell.stations[i]));
     this.cell = cell;
-    const recipes = readJson(this.files.recipes, {});
+    const recipes = readJson(this.files.recipes, null);
     this.recipes = {};
-    Object.keys(recipes).forEach((id) => { this.recipes[id] = this.normalizeRecipe(recipes[id]); });
+    Object.keys(recipes || {}).forEach((id) => { this.recipes[id] = this.normalizeRecipe(recipes[id]); });
+    // prima installazione: layout standard EXON (postazione del sito) e ricetta d'esempio
+    if (!saved) {
+      standardLayout(cell);
+      if (!recipes) {
+        const r = this.normalizeRecipe(sampleRecipe());
+        r._rev = 1;
+        this.recipes[r.id] = r;
+        cell.stations.forEach((s) => { s.recipeId = r.id; });
+      }
+    }
     this.state = deepDefaults({ stations: {}, sheets: {}, stats: { boxes: 0, cycles: 0 } }, readJson(this.files.state, null));
   }
 

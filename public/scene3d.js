@@ -95,11 +95,13 @@ var Scene3D = (function () {
       var col = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, colH), red);
       col.position.z = flangeH + colH / 2; g.add(col);
     }
-    var plate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.025), red);
+    var gs = tool.gripperSize || [350, 300], gl = gs[0] / 1000, gw = gs[1] / 1000;
+    var plate = new THREE.Mesh(new THREE.BoxGeometry(gl, gw, 0.025), red);
     plate.position.z = off - 0.045 + 0.0125; g.add(plate);
     var cupGeo = new THREE.CylinderGeometry(0.018, 0.022, 0.02, 16);
     var cupMat = new THREE.MeshStandardMaterial({ color: COL.cup, roughness: 0.8 });
-    [[-0.11, -0.065], [0.11, -0.065], [-0.11, 0.065], [0.11, 0.065], [0, 0]].forEach(function (c) {
+    var cx = gl / 2 - 0.05, cy = gw / 2 - 0.05;
+    [[-cx, -cy], [cx, -cy], [-cx, cy], [cx, cy], [0, 0], [-cx, 0], [cx, 0]].forEach(function (c) {
       var cup = new THREE.Mesh(cupGeo, cupMat);
       cup.rotation.x = Math.PI / 2; cup.position.set(c[0], c[1], off - 0.01); g.add(cup);
     });
@@ -178,6 +180,39 @@ var Scene3D = (function () {
         });
       });
     }
+    return g;
+  }
+
+  /* Postazione del pallettizzatore collaborativo EXON (come nel sito: c3Stazione), nel sistema base robot.
+     Il sito ha Y in alto e la base robot in (0; 1,435; 0,59): X robot = z sito - 0,59, Y robot = x sito, Z robot = y sito + pavimento.
+     fz = quota del pavimento rispetto alla base robot (m). */
+  function exonStation(fz) {
+    var g = new THREE.Group(), mats = {};
+    function mat(c) { return mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.1 })); }
+    function bx(x, y, z, w, h, d, col) { // come r.box del sito: y = base del pezzo
+      var m = new THREE.Mesh(new THREE.BoxGeometry(d, w, h), mat(col));
+      m.position.set(z - 0.59, x, fz + y + h / 2); g.add(m);
+    }
+    function cy(x, y, z, r, h, col) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), mat(col));
+      m.rotation.x = Math.PI / 2; m.position.set(z - 0.59, x, fz + y + h / 2); g.add(m);
+    }
+    var GR = '#2b2f35', WH = '#f4f5f6', YE = '#f2c230';
+    bx(0, 0, 0.76, 1.36, 0.17, 1.62, GR);                                   // base mobile
+    [-0.36, 0.36].forEach(function (x) { bx(x, 0.03, -0.055, 0.3, 0.09, 0.02, '#121417'); }); // tasche forche
+    var zb = 1.27;
+    [-1, 1].forEach(function (k) {                                          // fermi pallet e colonnine con lampeggiante
+      bx(k * 1.1, 0, zb, 1.34, 0.035, 0.1, '#3a4048'); bx(k * 1.1, 0.035, zb, 1.34, 0.1, 0.1, WH);
+      bx(k * 1.72, 0, zb, 0.13, 0.2, 0.13, '#3a4048'); bx(k * 1.72, 0.2, zb, 0.05, 0.16, 0.05, '#3a4048');
+      cy(k * 1.72, 0.36, zb, 0.06, 0.1, '#1c1f23'); cy(k * 1.72, 0.46, zb, 0.055, 0.05, YE); cy(k * 1.72, 0.51, zb, 0.04, 0.02, '#1c1f23');
+    });
+    bx(0, 0.17, 0.9, 0.36, 1.2, 1.2, WH);                                   // colonna con quadro elettrico
+    bx(0, 1.37, 0.59, 0.31, 0.065, 0.49, YE);                               // piastra robot
+    bx(0, 0.92, 0.294, 0.24, 0.16, 0.012, '#1b2530'); bx(0, 0.84, 0.294, 0.2, 0.03, 0.012, '#3a4048'); // pannello
+    bx(-0.07, 0.62, 0.292, 0.09, 0.09, 0.016, YE); bx(-0.07, 0.645, 0.286, 0.05, 0.04, 0.02, '#e1261c'); // emergenza
+    bx(0.07, 0.635, 0.292, 0.05, 0.05, 0.016, GR);
+    [0.6, 1.2].forEach(function (z) { bx(0.181, 0.25, z, 0.004, 1.0, 0.012, '#c9cdd2'); }); // porte quadro
+    cy(0.12, 1.37, 1.32, 0.03, 0.1, '#3dff7a');                             // spia
     return g;
   }
 
@@ -262,7 +297,7 @@ var Scene3D = (function () {
   View.prototype.setModel = function (id, tool) {
     var self = this;
     id = id || 'jaka_zu12';
-    var toolSig = JSON.stringify([tool.tcpOffsetZ, tool.yawOffset]);
+    var toolSig = JSON.stringify([tool.tcpOffsetZ, tool.yawOffset, tool.gripperSize]);
     if (this.modelId === id) {
       if (this.robot && this._toolSig !== toolSig) this._setTool(tool);
       return Promise.resolve();
@@ -288,7 +323,7 @@ var Scene3D = (function () {
 
   View.prototype._setTool = function (tool) {
     this.tool = tool;
-    this._toolSig = JSON.stringify([tool.tcpOffsetZ, tool.yawOffset]);
+    this._toolSig = JSON.stringify([tool.tcpOffsetZ, tool.yawOffset, tool.gripperSize]);
     var f = this.robot.flange;
     while (f.children.length) f.remove(f.children[0]);
     f.add(buildGripper(tool));
@@ -333,7 +368,7 @@ var Scene3D = (function () {
    * Ricostruita solo quando cambia qualcosa.
    */
   View.prototype.setCell = function (d) {
-    var sig = JSON.stringify([d.cell.lines, d.cell.stations, d.cell.robot.baseHeight, d.stations.map(function (s) {
+    var sig = JSON.stringify([d.cell.lines, d.cell.stations, d.cell.robot.baseHeight, d.cell.robot.station, d.stations.map(function (s) {
       return [s.station.id, s.recipe ? s.recipe.id + ':' + s.recipe._rev : '', s.taskIndex];
     }), d.sheetStacks.map(function (s) { return [s.recipe.id, s.recipe._rev, s.used]; }), d.lineBoxes]);
     this.setFloor(d.cell.robot.baseHeight || 0);
@@ -344,6 +379,7 @@ var Scene3D = (function () {
     var floorZ = -(d.cell.robot.baseHeight || 0) / 1000;
     var self = this;
     this.focus = [];
+    if (d.cell.robot.station === 'exon-cobot') g.add(exonStation(floorZ));
 
     // nastri e scatola in attesa
     d.cell.lines.forEach(function (ln) {
@@ -358,10 +394,13 @@ var Scene3D = (function () {
       // il nastro arriva da fuori: si allunga dalla parte lontana dal robot
       var dirX = Math.cos(yaw), dirY = Math.sin(yaw);
       var away = (o.position.x * dirX + o.position.y * dirY) >= 0 ? 1 : -1;
-      var len = 1.6, wid = Math.max(bx.w, 300) / 1000 + 0.08, height = o.position.z - floorZ;
+      var len = (ln.conveyorLength || 3000) / 1000, wid = (ln.conveyorWidth || 550) / 1000, height = o.position.z - floorZ;
       var cv = conveyorMesh(len, wid, height);
       cv.position.x = away * (len / 2 - bx.l / 2000);
       o.add(cv);
+      // fermo in fondo alla rulliera
+      var stop = new THREE.Mesh(new THREE.BoxGeometry(0.03, Math.min(0.5, wid), 0.1), new THREE.MeshStandardMaterial({ color: 0x2a2f36 }));
+      stop.position.set(-away * (bx.l / 2000 + 0.02), 0, 0.05); o.add(stop);
       if (bx.ready) {
         var b = boxMesh(bx.l / 1000, bx.w / 1000, bx.h / 1000, COL.box);
         b.position.z = bx.h / 2000; o.add(b);
@@ -430,9 +469,9 @@ var Scene3D = (function () {
 
   /* punti di vista: direzione da cui si guarda; distanza e centro si adattano a tutta la cella */
   var VIEWS = {
-    iso: [1, -0.9, 0.75],
+    iso: [-1, -0.85, 0.8],
     alto: [0, -0.03, 1],
-    fronte: [1, 0, 0.18],
+    fronte: [-1, 0, 0.25],
     lato: [0, -1, 0.18],
   };
   View.prototype.view = function (name) {
@@ -440,6 +479,8 @@ var Scene3D = (function () {
     var box = new THREE.Box3();
     box.expandByObject(this.cellGroup);
     if (this.robot) box.expandByObject(this.robot.root);
+    // le rulliere lunghe non devono allontanare troppo la camera: si guarda la zona di lavoro (2,6 m attorno al robot)
+    box.intersect(new THREE.Box3(new THREE.Vector3(-2.6, -2.6, -3), new THREE.Vector3(2.6, 2.6, 3)));
     if (box.isEmpty()) box.set(new THREE.Vector3(-1, -1, 0), new THREE.Vector3(1, 1, 1.5));
     var c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
     var r = Math.max(size.x, size.y, size.z * 1.2) * 0.62;

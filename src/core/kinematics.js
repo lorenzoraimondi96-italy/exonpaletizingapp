@@ -176,8 +176,21 @@
 
   /** pose: posa flangia (mm, gradi); seed: giunti attuali (gradi) per restare continui */
   Robot.prototype.ik = function (pose, seed) {
-    var G = poseToMat(pose), best = null, bestCost = Infinity;
+    var G = poseToMat(pose), best = null, bestCost = Infinity, lim = this.limits;
+    // giro più corto: ogni giunto prende l'equivalente (±360) più vicino al valore attuale, nei limiti
+    function wrap(r) {
+      for (var j = 0; j < 6; j++) {
+        var ref = seed ? seed[j] : 0, v = r.q[j];
+        [-720, -360, 360, 720].forEach(function (k) {
+          var c = r.q[j] + k;
+          if (c >= lim[j][0] && c <= lim[j][1] && Math.abs(c - ref) < Math.abs(v - ref)) v = c;
+        });
+        r.q[j] = v;
+      }
+      return r;
+    }
     function consider(r, from) {
+      wrap(r);
       if (!r.ok) {
         if (!best || (!best.ok && r.posErr < best.posErr)) best = r;
         return;
@@ -189,7 +202,7 @@
       if (!best || !best.ok || cost < bestCost) { best = r; bestCost = cost; }
     }
     if (seed) {
-      var r0 = this.ikFrom(G, seed);
+      var r0 = wrap(this.ikFrom(G, seed));
       // dal punto precedente: se resta vicino e naturale va bene così (il caso normale durante un movimento)
       if (r0.ok) {
         var d0 = 0;

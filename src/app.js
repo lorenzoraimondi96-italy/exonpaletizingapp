@@ -148,6 +148,7 @@ class App extends EventEmitter {
       statusConnected: !!(this.status && this.status.connected),
       simulate: this.store.getCell().robot.simulate,
       status: s,
+      modelCheck: this.status && this.status.connected ? this.checkModel(this.status.last) : null,
     };
   }
 
@@ -196,6 +197,48 @@ class App extends EventEmitter {
       this.kin = { id, robot: null };
     }
     return this.kin.robot;
+  }
+
+  /**
+   * Riconosce il modello del robot collegato: con i giunti letti dal controller calcola la flangia
+   * per ogni modello JAKA e guarda quale passa per la posa TCP letta (il TCP sta sull'asse Z della flangia,
+   * a qualunque distanza: vale con qualunque utensile solo lungo Z). Serve il sistema utente base (0).
+   */
+  checkModel(st) {
+    if (!st || !st.joint_actual_position || !st.actual_position) return null;
+    if (st.current_user_id) return { ok: null, reason: 'sistema utente attivo diverso da 0' };
+    const now = Date.now();
+    if (this._modelCheck && now - this._modelCheck.t < 3000) return this._modelCheck.res;
+    if (!this._allModels) {
+      this._allModels = [];
+      try {
+        JSON.parse(fs.readFileSync(path.join(MODELS_DIR, 'index.json'), 'utf8')).forEach((m) => {
+          const model = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, m.id + '.json'), 'utf8'));
+          this._allModels.push({ id: m.id, name: m.name, robot: new Kin.Robot(model) });
+        });
+      } catch (e) { this.log('warn', `Modelli robot: ${e.message}`); }
+    }
+    const q = st.joint_actual_position, tcp = st.actual_position;
+    const score = (k) => {
+      const f = k.fk(q);
+      const R = Geo.rpyToMatrix(f[3], f[4], f[5]);
+      const z = [R[0][2], R[1][2], R[2][2]];
+      const d = [tcp[0] - f[0], tcp[1] - f[1], tcp[2] - f[2]];
+      const t = d[0] * z[0] + d[1] * z[1] + d[2] * z[2];
+      const perp = Math.hypot(d[0] - t * z[0], d[1] - t * z[1], d[2] - t * z[2]);
+      return perp + (t < -5 ? -t : 0);
+    };
+    const list = this._allModels.map((m) => ({ id: m.id, name: m.name, err: score(m.robot) })).sort((a, b) => a.err - b.err);
+    const chosenId = this.store.getCell().robot.model;
+    const chosen = list.filter((m) => m.id === chosenId)[0];
+    const best = list[0];
+    const res = best ? {
+      ok: !!(chosen && chosen.err < 5),
+      chosen: chosenId, chosenErr: chosen ? Math.round(chosen.err) : null,
+      best: best.err < 5 ? best.id : null, bestName: best.err < 5 ? best.name : null, bestErr: Math.round(best.err),
+    } : null;
+    this._modelCheck = { t: now, res };
+    return res;
   }
 
   /** giunti (gradi) per una posa TCP, con l'utensile della cella (TCP = flangia + tcpOffsetZ lungo Z utensile) */
