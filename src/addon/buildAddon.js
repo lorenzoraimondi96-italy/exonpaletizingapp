@@ -44,15 +44,19 @@ function clientHtml(hmiUrl) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EXON Palletizer</title>
 <style>
-  html, body { margin: 0; height: 100%; font-family: Arial, sans-serif; background: #eef1f5; }
+  html, body { margin: 0; height: 100%; font-family: Arial, sans-serif; background: #f4f5f6; }
   iframe { border: 0; width: 100%; height: 100%; display: block; }
-  .err { display: none; padding: 40px; text-align: center; color: #1c2430; }
-  .err a { color: #0b6bcb; }
+  .err { display: none; padding: 40px; text-align: center; color: #15181c; }
+  .err img { height: 60px; margin-bottom: 18px; }
+  .err h2 { font-size: 24px; margin: 0 0 10px; }
+  .err a { color: #e1261c; }
+  .err button { font: inherit; font-weight: bold; padding: 10px 22px; border: 0; border-radius: 10px; background: #e1261c; color: #fff; }
 </style>
 </head>
 <body>
 <iframe id="hmi" src="${safe}"></iframe>
 <div class="err" id="err">
+  <img src="logo.png" alt="EXON">
   <h2>HMI EXON non raggiungibile</h2>
   <p>Verificare che il server EXON sia acceso e raggiungibile all'indirizzo<br><a href="${safe}">${safe}</a></p>
   <p><button onclick="location.reload()">Riprova</button></p>
@@ -119,6 +123,8 @@ function buildAddon(hmiUrl, version) {
     { name: `${ADDON_NAME}/${ADDON_NAME}_config.ini`, data: configIni(v) },
     { name: `${ADDON_NAME}/client/`, dir: true },
     { name: `${ADDON_NAME}/client/index.html`, data: clientHtml(hmiUrl) },
+    // logo nel pacchetto: la pagina di errore si vede anche senza server e senza internet
+    { name: `${ADDON_NAME}/client/logo.png`, data: fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'img', 'logo-colori.png')) },
   ]);
 }
 

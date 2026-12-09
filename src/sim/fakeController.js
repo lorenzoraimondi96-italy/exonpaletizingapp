@@ -16,7 +16,7 @@ class FakeController extends EventEmitter {
     this.state = {
       powered_on: 0, enabled: false, paused: false, emergency_stop: 0, protective_stop: 0, inpos: true,
       actual_position: [450, -120, 600, 180, 0, 90],
-      joint_actual_position: [0, 90, -90, 90, -90, 0],
+      joint_actual_position: [0, 90, -90, 90, 90, 0],
       din: new Array(64).fill(0), dout: new Array(64).fill(0), tio_din: [0, 0, 0, 0], tio_dout: [0, 0, 0, 0],
       rapidrate: 1, current_tool_id: 0, current_user_id: 0, task_state: 1, interp_state: 0, errcode: 0,
     };
@@ -45,7 +45,7 @@ class FakeController extends EventEmitter {
     this.timer = setInterval(() => {
       const msg = JSON.stringify(this.state);
       this.statusSockets.forEach((s) => s.write(msg));
-    }, 200);
+    }, 100);
   }
 
   stop() {
@@ -54,7 +54,15 @@ class FakeController extends EventEmitter {
     return Promise.all(this.servers.map((s) => new Promise((r) => s.close(() => r()))));
   }
 
-  setPose(p) { this.state.actual_position = p.slice(); }
+  /** posa TCP e, se noti, giunti (gradi) */
+  setPose(p, joints) {
+    this.state.actual_position = p.slice();
+    if (joints) this.state.joint_actual_position = joints.map((v) => Math.round(v * 1000) / 1000);
+  }
+
+  setOutput(type, index, value) {
+    if (type === 1) this.state.tio_dout[index] = value ? 1 : 0; else this.state.dout[index] = value ? 1 : 0;
+  }
 
   handle(obj) {
     const c = obj.cmdName;

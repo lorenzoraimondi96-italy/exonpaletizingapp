@@ -1,0 +1,92 @@
+[
+ {
+  "id": "jaka_a12",
+  "name": "JAKA A 12",
+  "triangles": 23498,
+  "bytes": 355308
+ },
+ {
+  "id": "jaka_a5",
+  "name": "JAKA A 5",
+  "triangles": 22251,
+  "bytes": 328408
+ },
+ {
+  "id": "jaka_minicobo",
+  "name": "JAKA MiniCobo",
+  "triangles": 22285,
+  "bytes": 322640
+ },
+ {
+  "id": "jaka_pro16",
+  "name": "JAKA Pro 16",
+  "triangles": 23497,
+  "bytes": 375084
+ },
+ {
+  "id": "jaka_pro7",
+  "name": "JAKA Pro 7",
+  "triangles": 23344,
+  "bytes": 378400
+ },
+ {
+  "id": "jaka_s12",
+  "name": "JAKA S 12",
+  "triangles": 21519,
+  "bytes": 332568
+ },
+ {
+  "id": "jaka_s5",
+  "name": "JAKA S 5",
+  "triangles": 21660,
+  "bytes": 332056
+ },
+ {
+  "id": "jaka_s7",
+  "name": "JAKA S 7",
+  "triangles": 23496,
+  "bytes": 359656
+ },
+ {
+  "id": "jaka_zu12",
+  "name": "JAKA Zu 12",
+  "triangles": 23497,
+  "bytes": 561604
+ },
+ {
+  "id": "jaka_zu18",
+  "name": "JAKA Zu 18",
+  "triangles": 22068,
+  "bytes": 316020
+ },
+ {
+  "id": "jaka_zu20",
+  "name": "JAKA Zu 20",
+  "triangles": 20492,
+  "bytes": 361196
+ },
+ {
+  "id": "jaka_zu3",
+  "name": "JAKA Zu 3",
+  "triangles": 22182,
+  "bytes": 311344
+ },
+ {
+  "id": "jaka_zu30",
+  "name": "JAKA Zu 30",
+  "triangles": 23311,
+  "bytes": 368412
+ },
+ {
+  "id": "jaka_zu5",
+  "name": "JAKA Zu 5",
+  "triangles": 22191,
+  "bytes": 317120
+ },
+ {
+  "id": "jaka_zu7",
+  "name": "JAKA Zu 7",
+  "triangles": 22207,
+  "bytes": 319276
+ }
+]

@@ -16,6 +16,9 @@ const S = {
   prod: {},             // riferimenti DOM vista produzione
   recipeCache: {},
   log: [],
+  v3d: null,            // vista 3D (una sola, spostata tra le pagine)
+  robotState: null,     // ultimo stato robot in tempo reale (giunti, uscite)
+  models: [],           // modelli robot disponibili
 };
 
 const STANDARD_PALLETS = [
@@ -29,9 +32,11 @@ const STANDARD_PALLETS = [
 /* ============================== avvio ============================== */
 function init() {
   document.getElementById('nav').addEventListener('click', (e) => {
-    const v = e.target.getAttribute('data-view');
+    const b = e.target.closest ? e.target.closest('button') : e.target;
+    const v = b && b.getAttribute('data-view');
     if (v) show(v);
   });
+  api('GET', 'models/jaka/index.json').then((m) => { S.models = m; }).catch(() => {});
   Promise.all([loadCell(), loadRecipes()]).then(() => {
     show('production');
     pollStatus();
@@ -48,7 +53,9 @@ function show(view) {
   Array.prototype.forEach.call(document.querySelectorAll('.view'), (s) => {
     s.className = 'view' + (s.id === 'view-' + view ? ' active' : '');
   });
+  if (view !== 'production' && view !== 'robot3d' && S.v3d) S.v3d.view.detach();
   if (view === 'production') renderProduction();
+  if (view === 'robot3d') renderRobot3d();
   if (view === 'recipes') renderRecipes();
   if (view === 'cell') renderCell();
   if (view === 'program') renderProgram();
@@ -70,6 +77,7 @@ function subscribe() {
       if (S.view === 'log') appendLog(ev.data);
       if (ev.data.level === 'error') toast(ev.data.msg, true);
     }
+    if (ev.type === 'robotState') { S.robotState = ev.data; update3d(); }
     if (ev.type === 'done' || ev.type === 'reset' || ev.type === 'palletComplete') pollStatus();
   };
 }
@@ -79,6 +87,7 @@ function pollStatus() {
     S.status = st;
     renderPills();
     if (S.view === 'production') updateProduction();
+    update3d();
   }).catch(() => {
     const p = document.getElementById('pills');
     clear(p).appendChild(h('span', { class: 'pill bad', text: 'Server non raggiungibile' }));
@@ -115,7 +124,10 @@ function getRecipe(id) {
 function renderProduction() {
   const root = clear(document.getElementById('view-production'));
   S.prod = { stations: {} };
-  root.appendChild(h('h2', { text: 'Produzione' }));
+  root.appendChild(h('h2', null, h('span', { class: 'k', text: 'EXON Palletizer' }), 'Produzione'));
+  const slot = h('div');
+  root.appendChild(slot);
+  attach3d(slot, false);
   const grid = h('div', { class: 'grid two' });
   root.appendChild(grid);
   S.cell.stations.forEach((s) => {
@@ -239,6 +251,132 @@ function updateProduction() {
   } else sim.style.display = 'none';
 }
 
+/* ============================== VISTA 3D ============================== */
+function make3d() {
+  if (S.v3d) return S.v3d;
+  if (!window.THREE || !window.Scene3D) return null;
+  const scena = h('div', { class: 'scena' });
+  const stato = h('div', { class: 'stato' });
+  const giunti = h('div', { class: 'giunti' });
+  const avviso = h('div', { class: 'avviso', style: { display: 'none' } });
+  const box = h('div', { class: 'v3d' });
+  let view;
+  try { view = new Scene3D.View(scena); } catch (e) {
+    UI.append(box, h('div', { class: 'card', text: 'Vista 3D non disponibile su questo dispositivo (WebGL): ' + e.message }));
+    S.v3d = { box: box, view: { attach: () => {}, detach: () => {} }, broken: true };
+    return S.v3d;
+  }
+  const vb = (label, name) => h('button', { class: 'tb', text: label, onclick: () => view.view(name) });
+  const full = h('button', { class: 'tb', text: 'Schermo intero', onclick: () => {
+    const on = box.className.indexOf('pieno') < 0;
+    box.className = 'v3d' + (on ? ' pieno' : '');
+    full.className = 'tb' + (on ? ' on' : '');
+    setTimeout(() => view.resize(), 30);
+  } });
+  UI.append(scena, [stato, giunti, avviso, h('div', { class: 'logo-sim' }, h('img', { src: 'img/logo-bianco.png', alt: 'EXON' }))]);
+  UI.append(box, [scena, h('div', { class: 'barra' },
+    h('span', { class: 'lbl', text: 'Punti di vista' }), vb('3D', 'iso'), vb('Alto', 'alto'), vb('Fronte', 'fronte'), vb('Lato', 'lato'),
+    h('span', { class: 'sp' }), full)]);
+  S.v3d = { box: box, view: view, stato: stato, giunti: giunti, avviso: avviso, first: true };
+  return S.v3d;
+}
+
+function attach3d(parent, big) {
+  const v = make3d();
+  if (!v) return;
+  parent.appendChild(v.box);
+  v.box.querySelector('.scena').style.height = big ? 'calc(100vh - 210px)' : '';
+  v.view.attach();
+  update3d();
+}
+
+/** aggiorna la vista 3D con cella, ricette, stato produzione e giunti */
+function update3d() {
+  const v = S.v3d;
+  if (!v || v.broken || !v.view.visible || !S.cell) return;
+  const c = S.cell, st = S.status;
+  v.view.setModel(c.robot.model || 'jaka_zu12', c.tool);
+  const rs = (st && st.robot && st.robot.status) || {};
+  const live = S.robotState || {};
+  const joints = live.joints || rs.joints;
+  const connected = st && st.robot && st.robot.connected;
+  if (joints) v.view.setJoints(joints);
+  // pallet, nastri, interfalde
+  const stations = [], stacks = [], seen = {}, lineBoxes = {};
+  c.stations.forEach((s) => {
+    const ss = st ? st.stations.filter((x) => x.id === s.id)[0] : null;
+    const rid = (ss && ss.recipeId) || s.recipeId;
+    const cached = rid ? S.recipeCache[rid] : null;
+    if (rid && !cached) getRecipe(rid).then(update3d).catch(() => {});
+    stations.push({ station: s, recipe: cached ? cached.recipe : null, tasks: cached ? cached.tasks : null, taskIndex: ss ? ss.taskIndex : 0 });
+    if (cached && cached.recipe.interlayer && cached.recipe.interlayer.enabled && cached.recipe.interlayer.pickTaught && !seen[rid]) {
+      seen[rid] = true;
+      stacks.push({ recipe: cached.recipe, used: (st && st.sheets && st.sheets[rid]) || 0 });
+    }
+    if (cached) s.lines.forEach((lid) => { if (!lineBoxes[lid]) lineBoxes[lid] = { l: cached.recipe.box.length, w: cached.recipe.box.width, h: cached.recipe.box.height }; });
+  });
+  c.lines.forEach((l) => {
+    const b = lineBoxes[l.id] || (lineBoxes[l.id] = { l: 400, w: 300, h: l.teachBoxHeight || 250 });
+    b.ready = isLineReady(l);
+  });
+  v.view.setCell({ cell: c, stations: stations, sheetStacks: stacks, lineBoxes: lineBoxes });
+  // oggetto in presa (ventose accese)
+  const pend = st && st.pending;
+  const sheetOn = c.io.sheetVacuumDo && c.io.sheetVacuumDo.enabled && outOn(c.io.sheetVacuumDo, live, rs);
+  const boxOn = outOn(c.io.vacuumDo, live, rs);
+  let held = null;
+  if (boxOn || sheetOn) {
+    const sid = pend ? pend.station : (c.stations[0] && c.stations[0].id);
+    const stn = stations.filter((x) => x.station.id === sid)[0];
+    const rc = stn && stn.recipe;
+    if (rc && ((pend && pend.kind === 'sheet') || (sheetOn && !boxOn))) {
+      held = { l: rc.interlayer.length, w: rc.interlayer.width, h: rc.interlayer.thickness || 3, sheet: true };
+    } else if (rc) held = { l: rc.box.length, w: rc.box.width, h: rc.box.height };
+  }
+  v.view.setHeld(held);
+  if (v.first && v.view.robot) { v.first = false; v.view.view('iso'); }
+  // scritte sopra la scena
+  const model = (S.models.filter((m) => m.id === c.robot.model)[0] || {}).name || c.robot.model;
+  v.stato.innerHTML = '';
+  UI.append(v.stato, [document.createTextNode(model + ' · '), h('i', { text: connected ? (c.robot.simulate ? 'simulazione' : 'in tempo reale') : 'non connesso' })]);
+  if (joints) {
+    v.giunti.style.display = '';
+    v.giunti.innerHTML = '';
+    UI.append(v.giunti, [h('b', { text: 'Giunti °' }), document.createTextNode(joints.map((q, i) => 'J' + (i + 1) + ' ' + Number(q).toFixed(1)).join('  '))]);
+    const tcp = live.tcp || rs.tcp;
+    if (tcp) UI.append(v.giunti, [h('b', { text: 'TCP mm / °', style: { marginTop: '4px' } }), document.createTextNode(UI.fmtPose(tcp))]);
+  } else v.giunti.style.display = 'none';
+  v.avviso.style.display = connected ? 'none' : '';
+  v.avviso.textContent = 'Robot non connesso: la posizione mostrata non è quella reale';
+  if (v.view.error) { v.avviso.style.display = ''; v.avviso.textContent = v.view.error; }
+}
+
+function outOn(io, live, rs) {
+  if (!io || io.enabled === false) return false;
+  const arr = io.type === 1 ? (live.tioDout || rs.tioDout) : (live.dout || rs.dout);
+  return !!(arr && arr[io.index]);
+}
+
+function isLineReady(l) {
+  const st = S.status;
+  if (!st) return true;
+  if (st.robot && st.robot.simulate) return !!(st.simInputs || {})['r' + l.id];
+  const di = l.boxReadyDi;
+  if (!di || !di.enabled) return true;
+  const rs = (st.robot && st.robot.status) || {};
+  const arr = di.type === 1 ? rs.tioDin : rs.din;
+  return !!(arr && arr[di.index]);
+}
+
+function renderRobot3d() {
+  const root = clear(document.getElementById('view-robot3d'));
+  root.appendChild(h('h2', null, h('span', { class: 'k', text: 'Tempo reale' }), 'Robot 3D'));
+  const slot = h('div');
+  root.appendChild(slot);
+  attach3d(slot, true);
+  root.appendChild(h('p', { class: 'hint', text: 'Il robot si muove con i giunti letti dal controller JAKA (porta 10000). Trascina per girare la vista, rotella o due dita per lo zoom, tasto destro per spostare. Modello del robot e altezza della base: Cella > Robot e rete.' }));
+}
+
 function assignRecipe(stationId, recipeId) {
   api('POST', '/api/production/station/' + stationId + '/assign', { recipeId: recipeId }).then(() => {
     toast('Ricetta assegnata');
@@ -282,7 +420,7 @@ function robotAction(name, body) {
 /* ============================== RICETTE ============================== */
 function renderRecipes() {
   const root = clear(document.getElementById('view-recipes'));
-  root.appendChild(h('h2', { text: 'Ricette pallet' }));
+  root.appendChild(h('h2', null, h('span', { class: 'k', text: 'Formati e schemi' }), 'Ricette pallet'));
   const list = h('table', { class: 'list' });
   list.appendChild(h('tr', null, h('th', { text: 'Ricetta' }), h('th', { text: 'Scatola' })));
   S.recipes.forEach((r) => {
@@ -646,7 +784,7 @@ function renderCell() {
   tabs.forEach((t) => bar.appendChild(h('button', { class: S.cellTab === t[0] ? 'active' : '', text: t[1], onclick: () => { S.cellTab = t[0]; renderCell(); } })));
   const body = h('div');
   UI.append(root, [
-    h('div', { class: 'row' }, h('h2', { text: 'Configurazione cella', style: { margin: 0 } }), h('span', { class: 'spacer' }),
+    h('div', { class: 'row' }, h('h2', { style: { margin: 0 } }, h('span', { class: 'k', text: 'Messa in servizio' }), 'Configurazione cella'), h('span', { class: 'spacer' }),
       h('button', { class: 'btn primary', text: 'Salva configurazione', onclick: () => saveCell().then(() => toast('Configurazione salvata')).catch(fail) })),
     bar, body,
   ]);
@@ -743,6 +881,10 @@ function cellNet(root, c) {
       h('div', { class: 'row' }, UI.chk(c, 'robot.simulate', 'Modalità simulazione (nessun robot)'),
         UI.text(c, 'robot.ip', 'IP robot'), UI.num(c, 'robot.cmdPort', 'Porta comandi', { step: 1 }), UI.num(c, 'robot.statusPort', 'Porta stato', { step: 1 }),
         UI.text(c, 'robot.programName', 'Nome programma JAKA')),
+      h('div', { class: 'row' },
+        UI.sel(c, 'robot.model', 'Modello robot (vista 3D e simulazione)', (S.models.length ? S.models : [{ id: 'jaka_zu12', name: 'JAKA Zu 12' }]).map((m) => [m.id, m.name])),
+        UI.num(c, 'robot.baseHeight', 'Altezza base robot da terra mm', { step: 1 }),
+        UI.num(c, 'robot.simSpeed', 'Velocità simulazione (1 = reale)', { step: 0.5 })),
       h('p', { class: 'hint', text: 'Porte standard JAKA: 10001 comandi, 10000 stato. Sulla porta 10001 è ammesso un solo client. Dopo la modifica: salva e premi "Connetti" in Produzione.' })),
     h('div', { class: 'card' }, h('h3', { text: 'Collegamento programma robot → server EXON' }),
       h('div', { class: 'row' }, UI.text(c, 'link.hostIp', 'IP di questo PC visto dal robot'), UI.num(c, 'link.port', 'Porta', { step: 1 })),
@@ -755,7 +897,7 @@ function renderProgram() {
   const root = clear(document.getElementById('view-program'));
   const pre = h('pre', { class: 'code', text: 'caricamento...' });
   UI.append(root, [
-    h('h2', { text: 'Programma robot (JKS)' }),
+    h('h2', null, h('span', { class: 'k', text: 'JAKA' }), 'Programma robot (JKS)'),
     h('div', { class: 'card' },
       h('p', { class: 'hint box', html: 'Il programma è <b>uno solo per la cella</b>: pose, velocità, strati e interfalde arrivano dal server a ogni ciclo, quindi cambiare ricetta o formato <b>non</b> richiede di modificarlo. Rigeneralo solo se cambi IO, utensile o indirizzo del server.' }),
       h('ol', { class: 'hint' },
@@ -785,7 +927,7 @@ function copyText(t) {
 /* ============================== REGISTRO ============================== */
 function renderLog() {
   const root = clear(document.getElementById('view-log'));
-  UI.append(root, [h('h2', { text: 'Registro eventi' }), h('div', { class: 'card log', id: 'logbox' })]);
+  UI.append(root, [h('h2', null, h('span', { class: 'k', text: 'Diagnostica' }), 'Registro eventi'), h('div', { class: 'card log', id: 'logbox' })]);
   api('GET', '/api/log').then((l) => { S.log = l; const box = document.getElementById('logbox'); clear(box); l.slice().reverse().forEach((e) => box.appendChild(logLine(e))); }).catch(fail);
 }
 function logLine(e) {

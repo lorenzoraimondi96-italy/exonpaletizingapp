@@ -13,6 +13,12 @@ const { JakaTcpClient } = require('./jaka/tcpClient');
 const { JakaStatusClient, summarizeStatus } = require('./jaka/statusClient');
 const { FakeController } = require('./sim/fakeController');
 const { VirtualRobot } = require('./sim/virtualRobot');
+const fs = require('fs');
+const path = require('path');
+const Kin = require('./core/kinematics');
+const Geo = require('./core/geometry');
+
+const MODELS_DIR = path.join(__dirname, '..', 'public', 'models', 'jaka');
 
 const SIM_CMD_PORT = 11001;
 const SIM_STATUS_PORT = 11000;
@@ -29,6 +35,8 @@ class App extends EventEmitter {
     this.sim = null;
     this.vrobot = null;
     this.simInputs = { r1: 1, r2: 1, p1: 1, p2: 1 };
+    this.kin = null; // { id, robot } cinematica del modello scelto
+    this._lastRobotEvent = 0;
 
     ['cycle', 'done', 'fail', 'palletComplete', 'reset'].forEach((ev) => {
       this.pz.on(ev, (d) => {
@@ -98,6 +106,8 @@ class App extends EventEmitter {
     const t = this.robotTarget;
     if (t.sim && !this.sim) {
       this.sim = new FakeController({ cmdPort: SIM_CMD_PORT, statusPort: SIM_STATUS_PORT });
+      const tcp0 = this.tcpFromJoints(this.sim.state.joint_actual_position);
+      if (tcp0) this.sim.setPose(tcp0);
       await this.sim.start();
       this.sim.on('play', () => this._startVirtualRobot());
       this.sim.on('stop', () => this._stopVirtualRobot());
@@ -111,6 +121,7 @@ class App extends EventEmitter {
     this.robot.on('disconnect', () => { this.log('warn', 'Connessione comandi robot persa'); this.emit('event', { type: 'robot', data: { connected: false } }); });
     this.status = new JakaStatusClient({ host: t.host, port: t.statusPort });
     this.status.on('warn', () => {});
+    this.status.on('status', (st) => this._robotState(st));
     this.status.connect();
     await this.robot.connect();
   }
@@ -162,12 +173,59 @@ class App extends EventEmitter {
     }
   }
 
+  /** stato robot per la vista 3D, al massimo 10 volte al secondo */
+  _robotState(st) {
+    const now = Date.now();
+    if (now - this._lastRobotEvent < 90) return;
+    this._lastRobotEvent = now;
+    this.emit('event', { type: 'robotState', data: {
+      joints: st.joint_actual_position || null, tcp: st.actual_position || null,
+      dout: st.dout || [], tioDout: st.tio_dout || [], enabled: !!st.enabled, poweredOn: !!st.powered_on,
+    } });
+  }
+
+  /** cinematica del modello di robot scelto in Cella (null se il file manca) */
+  kinematics() {
+    const id = this.store.getCell().robot.model || 'jaka_zu12';
+    if (this.kin && this.kin.id === id) return this.kin.robot;
+    try {
+      const model = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, path.basename(id) + '.json'), 'utf8'));
+      this.kin = { id, robot: new Kin.Robot(model) };
+    } catch (e) {
+      this.log('warn', `Modello robot ${id} non trovato: ${e.message}`);
+      this.kin = { id, robot: null };
+    }
+    return this.kin.robot;
+  }
+
+  /** giunti (gradi) per una posa TCP, con l'utensile della cella (TCP = flangia + tcpOffsetZ lungo Z utensile) */
+  solveJoints(tcp, seed) {
+    const k = this.kinematics();
+    if (!k) return null;
+    const off = this.store.getCell().tool.tcpOffsetZ || 0;
+    const R = Geo.rpyToMatrix(tcp[3], tcp[4], tcp[5]);
+    const flange = [tcp[0] - R[0][2] * off, tcp[1] - R[1][2] * off, tcp[2] - R[2][2] * off, tcp[3], tcp[4], tcp[5]];
+    const r = k.ik(flange, seed);
+    return r && r.posErr < 20 ? r.q : null;
+  }
+
+  /** posa TCP dai giunti (gradi) */
+  tcpFromJoints(q) {
+    const k = this.kinematics();
+    if (!k) return null;
+    const f = k.fk(q);
+    const off = this.store.getCell().tool.tcpOffsetZ || 0;
+    const R = Geo.rpyToMatrix(f[3], f[4], f[5]);
+    return [f[0] + R[0][2] * off, f[1] + R[1][2] * off, f[2] + R[2][2] * off, f[3], f[4], f[5]].map((v) => Math.round(v * 1000) / 1000);
+  }
+
   /* ----------------- simulazione ----------------- */
   _startVirtualRobot() {
     this._stopVirtualRobot();
     this.vrobot = new VirtualRobot({
-      port: this.link.port, controller: this.sim, speed: 4,
+      port: this.link.port, controller: this.sim, speed: () => this.store.getCell().robot.simSpeed || 1,
       inputs: () => this.simInputs, log: (m) => this.log('warn', m),
+      solve: (p, prev) => this.solveJoints(p, prev), io: () => this.store.getCell().io,
     });
     this.vrobot.run().catch((e) => this.log('error', `Robot virtuale: ${e.message}`));
     this.log('info', 'Programma robot virtuale avviato');

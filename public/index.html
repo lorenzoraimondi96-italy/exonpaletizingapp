@@ -4,23 +4,36 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EXON Palletizer</title>
+  <link rel="icon" type="image/png" href="img/logo-colori.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="logo">EXON</span> Palletizer <small>per JAKA</small></div>
+    <div class="brand">
+      <img src="img/logo-bianco.png" alt="EXON - exploring solution">
+      <div class="app"><b>Palletizer</b><small>per robot JAKA</small></div>
+    </div>
     <div class="pills" id="pills"></div>
   </header>
   <div class="layout">
     <nav class="sidenav" id="nav">
-      <button data-view="production" class="active">Produzione</button>
-      <button data-view="recipes">Ricette</button>
-      <button data-view="cell">Cella</button>
-      <button data-view="program">Programma robot</button>
-      <button data-view="log">Registro</button>
+      <button data-view="production" class="active" title="Produzione">
+        <svg viewBox="0 0 24 24"><rect x="3" y="13" width="7" height="7" rx="1"/><rect x="14" y="13" width="7" height="7" rx="1"/><rect x="8.5" y="4" width="7" height="7" rx="1"/></svg><span>Produzione</span></button>
+      <button data-view="robot3d" title="Robot 3D">
+        <svg viewBox="0 0 24 24"><path d="M4 21h9"/><path d="M8.5 21v-4"/><circle cx="8.5" cy="15" r="2"/><path d="M9.8 13.6 14 8"/><circle cx="15" cy="7" r="1.8"/><path d="M16.6 7.6 20 10v3"/></svg><span>Robot 3D</span></button>
+      <button data-view="recipes" title="Ricette">
+        <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/></svg><span>Ricette</span></button>
+      <button data-view="cell" title="Cella">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>Cella</span></button>
+      <button data-view="program" title="Programma robot">
+        <svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg><span>Programma</span></button>
+      <button data-view="log" title="Registro">
+        <svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Registro</span></button>
+      <div class="foot"><img src="img/logo-bianco.png" alt="EXON"><span>exploring solution</span></div>
     </nav>
     <main id="main">
       <section id="view-production" class="view active"></section>
+      <section id="view-robot3d" class="view"></section>
       <section id="view-recipes" class="view"></section>
       <section id="view-cell" class="view"></section>
       <section id="view-program" class="view"></section>
@@ -29,8 +42,12 @@
   </div>
   <div id="toast" class="toast"></div>
   <div id="modal" class="modal hidden"><div class="modal-box" id="modal-box"></div></div>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+  <script src="kinematics.js"></script>
   <script src="ui.js"></script>
   <script src="canvas.js"></script>
+  <script src="scene3d.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -66,6 +66,11 @@ function defaultCell() {
       simulate: true,
       // Nome del programma JAKA da caricare/avviare dall'HMI
       programName: 'EXON_PALLET',
+      // Modello 3D/cinematica (public/models/jaka/<model>.json) e altezza della base dal pavimento (mm), per la vista 3D
+      model: 'jaka_zu12',
+      baseHeight: 0,
+      // Velocità del robot virtuale in simulazione (1 = tempo reale)
+      simSpeed: 2,
     },
     link: {
       // Porta del server a cui si collega il programma JKS del robot

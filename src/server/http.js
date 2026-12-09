@@ -10,6 +10,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+  '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.webp': 'image/webp',
 };
 
 class HttpError extends Error {
@@ -64,6 +65,13 @@ function sendJson(res, status, obj) {
   res.end(body);
 }
 
+/** File serviti fuori da public (stesso codice usato da server e HMI) */
+const SHARED = {
+  '/kinematics.js': path.join(__dirname, '..', 'core', 'kinematics.js'),
+};
+// file grandi che non cambiano tra una versione e l'altra: il teach pendant li tiene in cache
+const LONG_CACHE = /^\/(vendor|models|fonts|img)\//;
+
 function createServer(router, publicDir) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -92,11 +100,14 @@ function createServer(router, publicDir) {
     // file statici
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/' || rel === '') rel = '/index.html';
-    const file = path.normalize(path.join(publicDir, rel));
-    if (!file.startsWith(publicDir)) { res.writeHead(403); return res.end(); }
+    const file = SHARED[rel] || path.normalize(path.join(publicDir, rel));
+    if (!SHARED[rel] && !file.startsWith(publicDir)) { res.writeHead(403); return res.end(); }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404, { 'Content-Type': MIME['.txt'] }); return res.end('Non trovato'); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+        'Cache-Control': LONG_CACHE.test(rel) ? 'public, max-age=86400' : 'no-cache',
+      });
       res.end(data);
     });
   });

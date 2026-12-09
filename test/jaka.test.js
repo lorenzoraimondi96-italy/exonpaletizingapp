@@ -127,7 +127,7 @@ test('pacchetto AddOn: tar.gz con config e client', () => {
     const size = parseInt(tar.slice(off + 124, off + 136).toString().replace(/\0.*$/, ''), 8);
     off += 512 + Math.ceil(size / 512) * 512;
   }
-  assert.deepStrictEqual(names, ['EXON_Palletizer/', 'EXON_Palletizer/EXON_Palletizer_config.ini', 'EXON_Palletizer/client/', 'EXON_Palletizer/client/index.html']);
+  assert.deepStrictEqual(names, ['EXON_Palletizer/', 'EXON_Palletizer/EXON_Palletizer_config.ini', 'EXON_Palletizer/client/', 'EXON_Palletizer/client/index.html', 'EXON_Palletizer/client/logo.png']);
   const s = tar.toString();
   assert.match(s, /type = 3/);
   assert.match(s, /src="http:\/\/10\.0\.0\.5:8080\/"/);

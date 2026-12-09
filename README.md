@@ -13,6 +13,39 @@ e aggiunge le funzioni che mancano:
 | Punto di prelievo | TCP a contatto col nastro (ventose sul nastro) | TCP **sopra la scatola**: si insegna su una scatola di altezza nota. L'app ricava la quota del nastro e ricalcola la presa a ogni cambio formato |
 | Punti di prelievo | 1 | **2 linee indipendenti** (1 linea → 2 pallet, 2 linee → 2 pallet, 2 linee → 1 pallet) |
 | Interfalda | una sola posizione di prelievo e di deposito | **interfalda per ricetta**: ogni ricetta pallet ha prelievo, formato, pila e deposito propri |
+| Interfaccia | JAKA App | **HMI EXON** (logo, colori e carattere del sito EXON) con **robot 3D in tempo reale** come nella JAKA App |
+
+## Vista 3D del robot in tempo reale
+
+Nelle pagine **Produzione** e **Robot 3D** si vede la cella in 3D: il robot JAKA (modello ufficiale)
+si muove con i **giunti letti dal controller** (porta 10000, `joint_actual_position`), con la pinza,
+i due nastri con la scatola in attesa, i pallet che si riempiono strato per strato, la pila delle
+interfalde e la scatola (o l'interfalda) in presa quando le ventose sono accese.
+
+- Modello del robot: **Cella > Robot e rete** (Zu 3/5/7/12/18/20/30, Pro 7/16, S 5/7/12, A 5/12, MiniCobo),
+  con l'altezza della base da terra. Lo stesso modello serve al simulatore per calcolare i giunti
+  (cinematica inversa), quindi anche senza robot la vista 3D mostra movimenti realistici.
+- I modelli 3D vengono dai file URDF/STL ufficiali JAKA (repository ROS pubblico
+  [JakaCobot/jaka_robot](https://github.com/JakaCobot/jaka_robot)), alleggeriti (circa 22 mila
+  triangoli e 300-500 kB per robot) con `tools/converti-modelli-jaka.py` e salvati in `public/models/jaka/`.
+- Il disegno 3D usa three.js r128 (licenza MIT, in `public/vendor/`), l'ultima versione classica che gira
+  sul Chromium 74 della JAKA App.
+- **RoboDK**: le librerie di robot RoboDK funzionano solo dentro il programma RoboDK (con licenza) e
+  non si possono mettere in una pagina web del teach pendant; per la vista in tempo reale si usano
+  quindi i modelli ufficiali JAKA. RoboDK resta utile in ufficio per studi di cella e tempi ciclo.
+
+### Funziona senza internet
+
+Il teach pendant non ha accesso al repository né a internet: **tutto quello che serve è dentro
+l'applicazione** e viene servito dal server EXON (PC o IPC della cella):
+
+- carattere Archivo (licenza OFL) in `public/fonts/`, logo EXON in `public/img/`;
+- three.js e i modelli 3D dei robot in `public/vendor/` e `public/models/`;
+- il pacchetto AddOn (`.tar.gz`) si scarica dall'HMI (pagina **Programma**) e contiene solo la pagina
+  che apre l'HMI dal server EXON, con il logo per la schermata di errore.
+
+Il pendant tiene in memoria i file grandi (modelli, librerie) per un giorno: dopo la prima apertura
+la vista 3D parte subito.
 
 ## Come funziona
 
@@ -132,7 +165,13 @@ src/jaka/      client TCP 10001/10000, server per il programma robot, generatore
 src/server/    HTTP + API REST
 src/sim/       controller JAKA simulato e robot virtuale
 src/addon/     generatore pacchetto AddOn JAKA (.tar.gz)
+src/core/kinematics.js  cinematica diretta e inversa dei robot JAKA (usata da simulatore e HMI)
 public/        HMI (HTML/JS/CSS, compatibile con il Chromium 74 della JAKA App)
+public/scene3d.js       vista 3D della cella
+public/models/jaka/     modelli 3D dei robot JAKA (JSON + binario)
+public/vendor/          three.js r128 + OrbitControls (MIT)
+public/fonts/, img/     carattere Archivo (OFL) e logo EXON
+tools/         conversione dei modelli URDF/STL JAKA (solo sviluppo, Python)
 test/          test con node:test
 ```
 
@@ -150,6 +189,10 @@ sulla macchina virtuale JAKASim:
   "rotazione minima");
 - [ ] formato di `get_tcp_pos` e di `set_payload` sulla versione firmware in uso;
 - [ ] AddOn: installazione del `.tar.gz` e apertura dell'HMI nella JAKA App.
+- [ ] vista 3D: confrontare la posa del robot 3D con quella vera (stessi giunti) e verificare
+  che la WebGL della JAKA App sia attiva sul pendant in uso;
+- [ ] simulatore: la cinematica viene dal modello URDF ufficiale; la posa TCP calcolata va
+  confrontata con quella del pendant (utensile = flangia + `tcpOffsetZ` lungo Z).
 
 ## Fonti consultate
 
@@ -159,5 +202,7 @@ sulla macchina virtuale JAKASim:
   [documentazione AddOn 3.0](https://github.com/JakaCobot/JakaCobot.github.io): struttura degli
   AddOn, API JAKA App
 - Manuale JAKA Script (JKS): `docs/guide/jks.md` nel repository della documentazione JAKA
+- [JakaCobot/jaka_robot](https://github.com/JakaCobot/jaka_robot): modelli URDF/STL dei robot
+  JAKA e driver ROS (i giunti del controller vanno al modello senza offset)
 - [Robot-Exp-Platform/libjaka-rs](https://github.com/Robot-Exp-Platform/libjaka-rs): nomi e campi
   dei comandi TCP/IP porta 10001
