@@ -225,6 +225,10 @@ sulla macchina virtuale JAKASim:
 
 ## Da fare
 
+- [ ] **App dentro il controller, senza PC**: gli AddOn JAKA possono avere un servizio che gira nel
+  controller (Node-RED; sui controller nuovi anche Python). Prima si installa l'AddOn di prova
+  (`tools/addon-diagnostica/`, vedi il suo `LEGGIMI.md`) per sapere cosa permette il controller,
+  poi si porta l'app dentro l'AddOn.
 - [ ] **Modello 3D della postazione dallo STEP** del pallettizzatore EXON: sostituire la postazione
   disegnata a blocchi (`exonStation` in `public/scene3d.js`) con il modello vero alleggerito, e
   prendere dallo STEP le posizioni standard (base robot, rulliera, pallet) per `src/core/layout.js`.
